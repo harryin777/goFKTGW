@@ -1,0 +1,39 @@
+name: Update GeoSite China rules
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-rules.yml'
+      - 'scripts/update_rules.py'
+permissions:
+  contents: write
+concurrency:
+  group: geosite-cn-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Download, verify and convert upstream GeoSite
+        run: python3 scripts/update_rules.py
+      - name: Commit changed rules only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- rules/geolocation-cn.list; then
+            echo 'Rules unchanged'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- rules/geolocation-cn.list
+          git commit -m 'chore: refresh geolocation-cn rules'
+          git push origin HEAD:main
