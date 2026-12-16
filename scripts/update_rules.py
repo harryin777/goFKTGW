@@ -9,10 +9,16 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import sys
 import tempfile
+import time
 from collections import Counter
+from email.utils import parsedate_to_datetime
+from http.client import IncompleteRead
+from math import ceil
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,26 +35,89 @@ DOMAIN_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[
 REQUIRED = "dewu.com dewucdn.com taobao.com jd.com meituan.com pinduoduo.com yangkeduo.com ctrip.com suning.com baidu.com qq.com bilibili.com".split()
 FORBIDDEN = "openai.com chatgpt.com google.com facebook.com tiktok.com reddit.com github.com example.com unlisted-example.cn poizon.com".split()
 MAX_BYTES = 32 * 1024 * 1024
+MAX_ATTEMPTS = 4
+DOWNLOAD_BUDGET = 480  # Reserve time for validation and git push in the 10-minute job.
 
 
-def download(url, limit=MAX_BYTES):
+def http_retry_delay(error, attempt):
+    """Return seconds to wait, or None for permanent errors such as a denied token."""
+    if error.code not in (403, 408, 429, 500, 502, 503, 504):
+        return None
+    headers = error.headers or {}
+    retry_after = headers.get("Retry-After", "").strip()
+    delay = None
+    if retry_after.isdigit():
+        delay = int(retry_after)
+    elif retry_after:
+        try:
+            delay = ceil(parsedate_to_datetime(retry_after).timestamp() - time.time())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    if error.code in (403, 429):
+        exhausted = headers.get("X-RateLimit-Remaining") == "0"
+        if error.code == 403 and not exhausted and delay is None:
+            # GitHub also uses 403 for permission failures, which retrying cannot fix.
+            if "rate limit" not in str(error.reason).lower() and b"rate limit" not in error.read(2048).lower():
+                return None
+        reset = headers.get("X-RateLimit-Reset", "")
+        if exhausted and reset.isdigit():
+            delay = max(delay or 0, int(reset) - int(time.time()) + 1)
+        if delay is None:
+            return 60 * 2 ** (attempt - 1)
+    return max(2 ** attempt, delay or 0)
+
+
+def download(url, deadline, limit=MAX_BYTES):
     request = Request(url, headers={"User-Agent": "goFKTGW-geosite-updater/1", "Accept": "*/*"})
-    with urlopen(request, timeout=90) as response:
-        data = response.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError("download exceeded size limit")
-    return data
+    token = os.environ.get("GITHUB_TOKEN")
+    if url == API and token:
+        # Never forward the token to a redirect target or a release asset.
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("GeoSite download budget exhausted")
+        try:
+            with urlopen(request, timeout=min(90, remaining)) as response:
+                length = getattr(response, "headers", {}).get("Content-Length", "")
+                data = response.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("download exceeded size limit")
+            if length.isdigit() and len(data) < int(length):
+                raise IncompleteRead(data, int(length) - len(data))
+            return data
+        except HTTPError as exc:
+            with exc:
+                delay = http_retry_delay(exc, attempt)
+                if delay is None or attempt == MAX_ATTEMPTS:
+                    raise
+                reason = f"HTTP {exc.code}"
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
+            cause = getattr(exc, "reason", exc)
+            if attempt == MAX_ATTEMPTS or isinstance(cause, ssl.SSLCertVerificationError):
+                raise
+            delay = 2 ** attempt
+            reason = type(exc).__name__
+        if delay >= deadline - time.monotonic():
+            raise TimeoutError(f"{reason}: retry in {delay}s would exceed the download budget")
+        print(f"{reason}: retry {attempt}/{MAX_ATTEMPTS - 1} in {delay}s", file=sys.stderr, flush=True)
+        time.sleep(delay)
 
 
 def latest_release():
-    release = json.loads(download(API, 2 * 1024 * 1024))
+    deadline = time.monotonic() + DOWNLOAD_BUDGET
+    release = json.loads(download(API, deadline, 2 * 1024 * 1024))
     if release.get("draft") or release.get("prerelease"):
         raise ValueError("unexpected non-stable upstream release")
     assets = {a["name"]: a["browser_download_url"] for a in release["assets"]}
     urls = [assets[name] for name in ("dlc.dat", "dlc.dat.sha256sum")]
     if not all(url.startswith(UPSTREAM + "/releases/download/") for url in urls):
         raise ValueError("unexpected upstream asset URL")
-    return release["tag_name"], urls[0], urls[1]
+    data = download(urls[0], deadline)
+    digest = download(urls[1], deadline, 4096).decode("ascii").split()[0].lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("upstream SHA-256 mismatch")
+    return release["tag_name"], data
 
 
 def fields(blob):
@@ -194,11 +263,7 @@ def main():
         data = args.input.read_bytes()
         tag = str(args.input)
     else:
-        tag, data_url, sum_url = latest_release()
-        data = download(data_url)
-        digest = download(sum_url, 4096).decode("ascii").split()[0].lower()
-        if not re.fullmatch(r"[a-f0-9]{64}", digest) or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError("upstream SHA-256 mismatch")
+        tag, data = latest_release()
     if len(data) > MAX_BYTES:
         raise ValueError("input exceeds size limit")
     old = args.output.read_text(encoding="utf-8") if args.output.exists() else ""
