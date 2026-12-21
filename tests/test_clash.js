@@ -36,6 +36,8 @@ test("lists are independent HTTP classical text providers in the original order"
   const caches = new Set();
   for (const key of ["direct", "x", "sa", "gpt", "nosa"]) {
     const p = providers["gofktgw_" + key];
+    assert(!("payload" in p), key + " must use only the remote list and its cache");
+    assert.equal(p.path, "./ruleset/gofktgw_" + key + ".list");
     assert.deepEqual([p.type, p.behavior, p.format, p.proxy, p.interval],
       ["http", "classical", "text", "NOSA", 3600]);
     const file = "rules/clash/" + key + ".list";

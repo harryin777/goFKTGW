@@ -52,9 +52,8 @@ function main(config) {
       : {};
 
   // 自定义域名由 Mihomo 每小时从 GitHub 更新。只下载规则文本，不执行远程脚本。
-  // 下方 payload 是首次启动时的备用快照。正常更新只改仓库 rules/clash 里的 .list。
   const baseURL = "https://raw.githubusercontent.com/harryin777/goFKTGW/main/rules/clash/";
-  const remote = (file, payload) => ({
+  const remote = (file) => ({
     type: "http",
     behavior: "classical",
     format: "text",
@@ -62,94 +61,16 @@ function main(config) {
     path: "./ruleset/gofktgw_" + file + ".list",
     interval: 3600,
     proxy: "NOSA",
-    payload,
   });
 
   config["rule-providers"] = {
     ...oldRuleProviders,
 
-    gofktgw_direct: remote("direct", [
-      "DOMAIN-SUFFIX,paypal.cn",
-    ]),
-
-    gofktgw_x: remote("x", [
-      "DOMAIN-SUFFIX,x.com",
-      "DOMAIN-SUFFIX,twitter.com",
-      "DOMAIN-SUFFIX,t.co",
-      "DOMAIN-SUFFIX,twimg.com",
-      "DOMAIN-SUFFIX,twvid.com",
-      "DOMAIN-SUFFIX,twitter.map.fastly.net",
-      "DOMAIN-SUFFIX,twimg.com.akahost.net",
-      "DOMAIN-SUFFIX,twimg.co",
-      "DOMAIN-SUFFIX,twimg.org",
-      "DOMAIN-SUFFIX,twitter.co",
-      "DOMAIN-SUFFIX,tweetdeck.com",
-      "DOMAIN-SUFFIX,periscope.tv",
-      "DOMAIN-SUFFIX,pscp.tv",
-      "DOMAIN-SUFFIX,vine.co",
-      "DOMAIN-SUFFIX,twitpic.com",
-      "DOMAIN-SUFFIX,twttr.com",
-      "DOMAIN-SUFFIX,twttr.net",
-      "DOMAIN-SUFFIX,twtrdns.net",
-      "DOMAIN-SUFFIX,twitter.biz",
-      "DOMAIN-SUFFIX,twitter.jp",
-      "DOMAIN-SUFFIX,twitterinc.com",
-      "DOMAIN-SUFFIX,twittercommunity.com",
-      "DOMAIN-SUFFIX,twitterflightschool.com",
-      "DOMAIN-SUFFIX,twitteroauth.com",
-      "DOMAIN-SUFFIX,twitterstat.us",
-      "DOMAIN-SUFFIX,cms-twdigitalassets.com",
-      "DOMAIN-SUFFIX,ads-twitter.com",
-      "DOMAIN-SUFFIX,tellapart.com",
-    ]),
-
-    gofktgw_sa: remote("sa", [
-      "DOMAIN-KEYWORD,google",
-      "DOMAIN-KEYWORD,accounts",
-      "DOMAIN-KEYWORD,myaccount",
-      "DOMAIN-KEYWORD,oauth",
-      "DOMAIN-KEYWORD,googleapis",
-      "DOMAIN-KEYWORD,gstatic",
-      "DOMAIN-KEYWORD,gmail",
-      "DOMAIN-KEYWORD,youtube",
-      "DOMAIN-KEYWORD,ytimg",
-      "DOMAIN-KEYWORD,ggpht",
-      "DOMAIN-KEYWORD,googlevideo",
-      "DOMAIN-SUFFIX,google.com",
-      "DOMAIN-SUFFIX,googleapis.com",
-      "DOMAIN-SUFFIX,gstatic.com",
-      "DOMAIN-SUFFIX,gmail.com",
-      "DOMAIN-SUFFIX,youtube.com",
-      "DOMAIN-SUFFIX,ytimg.com",
-      "DOMAIN-SUFFIX,googlevideo.com",
-      "DOMAIN-SUFFIX,ai.google.dev",
-      "DOMAIN-KEYWORD,claude",
-      "DOMAIN-KEYWORD,anthropic",
-      "DOMAIN-SUFFIX,claude.ai",
-      "DOMAIN-SUFFIX,claude.com",
-      "DOMAIN-SUFFIX,anthropic.com",
-    ]),
-
-    gofktgw_gpt: remote("gpt", [
-      "DOMAIN-KEYWORD,codex",
-      "DOMAIN-KEYWORD,chatgpt",
-      "DOMAIN-KEYWORD,gpt",
-      "DOMAIN-KEYWORD,openai",
-      "DOMAIN-SUFFIX,openai.com",
-      "DOMAIN-SUFFIX,chatgpt.com",
-      "DOMAIN-SUFFIX,oaistatic.com",
-      "DOMAIN-SUFFIX,oaiusercontent.com",
-      "DOMAIN-SUFFIX,auth0.com",
-      "DOMAIN-SUFFIX,intercom.io",
-      "DOMAIN-SUFFIX,intercomcdn.com",
-      "DOMAIN-SUFFIX,sentry.io",
-      "DOMAIN-SUFFIX,statsigapi.net",
-    ]),
-
-    gofktgw_nosa: remote("nosa", [
-      "DOMAIN-KEYWORD,futunn",
-      "DOMAIN-KEYWORD,paypal",
-    ]),
+    gofktgw_direct: remote("direct"),
+    gofktgw_x: remote("x"),
+    gofktgw_sa: remote("sa"),
+    gofktgw_gpt: remote("gpt"),
+    gofktgw_nosa: remote("nosa"),
 
     // 与现有 CN 规则集使用同一来源，每天检查一次 X / Twitter 域名更新
     x_twitter_sa: {
