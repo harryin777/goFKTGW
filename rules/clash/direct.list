@@ -1,3 +1,6 @@
 DOMAIN-SUFFIX,paypal.cn
 DOMAIN,us.aws.cdn.hf.co
+DOMAIN,marketplace.visualstudio.com
+DOMAIN-SUFFIX,gallery.vsassets.io
+DOMAIN-SUFFIX,gallerycdn.vsassets.io
 IP-CIDR,14.102.231.206/32,no-resolve
