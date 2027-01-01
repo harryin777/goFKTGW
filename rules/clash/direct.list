@@ -4,3 +4,7 @@ DOMAIN,marketplace.visualstudio.com
 DOMAIN-SUFFIX,gallery.vsassets.io
 DOMAIN-SUFFIX,gallerycdn.vsassets.io
 IP-CIDR,14.102.231.206/32,no-resolve
+# 迅雷主程序、下载引擎和辅助进程直连
+PROCESS-NAME,Thunder.exe
+PROCESS-NAME,DownloadSDKServer.exe
+PROCESS-NAME,xllite.exe
